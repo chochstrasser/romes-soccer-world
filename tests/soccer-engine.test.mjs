@@ -48,3 +48,44 @@ test('all rock paper scissors outcomes',()=>{
   }
   assert.equal(duel('rock','scissors'),1);assert.equal(duel('paper','rock'),1);assert.equal(duel('scissors','paper'),1);
 });
+
+test('CPU levels have measurably different running speeds and reaction times',()=>{
+  const levels=['rookie','pro','elite'];
+  const speeds=[],react=[];
+  for(const difficulty of levels){
+    const g=newMatch();g.pause=0;g.players[1].x=740;
+    g.ball={...g.ball,x:540,y:205,vx:0,vy:0};
+    step(g,idle(),1/120,true,difficulty);react.push(g.think);
+    for(let i=0;i<34;i++)step(g,idle(),1/120,true,difficulty);
+    speeds.push(Math.abs(g.players[1].vx));
+  }
+  assert.ok(speeds[0]<speeds[1] && speeds[1]<speeds[2],JSON.stringify(speeds));
+  assert.ok(react[0]>react[1] && react[1]>react[2],JSON.stringify(react));
+});
+test('Rookie cannot power shoot, while Elite uses a power shot',()=>{
+  for(const difficulty of ['rookie','elite']){
+    const g=newMatch();g.pause=0;
+    g.ball={...g.ball,x:g.players[1].x-58,y:GROUND-30,vx:0,vy:0};
+    step(g,idle(),1/120,true,difficulty);
+    assert.ok(g.ball.vx<0);
+    assert.ok(g.events.includes(difficulty==='elite'?'power':'kick'));
+    assert.equal(g.players[1].power,difficulty==='elite'?POWER_RECHARGE:0);
+  }
+});
+test('match emits audio events on kickoff, successful actions, goals and full time',()=>{
+  const g=newMatch();g.pause=.005;
+  frame(g);assert.deepEqual(g.events.splice(0),['kickoff']);
+  frame(g,[{...emptyInput(),jump:true},emptyInput()]);
+  assert.ok(g.events.splice(0).includes('jump'));
+  g.players[0].y=GROUND;g.players[0].vy=0;
+  frame(g,[{...emptyInput(),slide:true},emptyInput()]);
+  assert.ok(g.events.splice(0).includes('slide'));
+  g.players[0].slide=0;g.players[0].kick=0;g.ball={...g.ball,x:g.players[0].x+60,y:GROUND-30};
+  frame(g,[{...emptyInput(),kick:true},emptyInput()]);assert.ok(g.events.splice(0).includes('kick'));
+  g.players[0].kick=0;g.ball={...g.ball,x:g.players[0].x+60,y:GROUND-30};
+  frame(g,[{...emptyInput(),power:true},emptyInput()]);assert.ok(g.events.splice(0).includes('power'));
+  g.ball={...g.ball,x:WIDTH-GOAL+20,y:GROUND-18,vx:300};
+  frame(g);assert.ok(g.events.splice(0).includes('goal'));
+  g.pause=0;g.time=.005;
+  frame(g);assert.deepEqual(g.events.splice(0),['fulltime']);
+});

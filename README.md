@@ -6,11 +6,11 @@ A dark, minimalist soccer-focused personal website built with Next.js, React, an
 
 An original side-view arcade soccer game. Play 60-second matches, jump for headers, slide along the pitch, and use a rechargeable power shot.
 
-- Quick Match: choose Rookie, Pro, or Elite CPU difficulty.
+- Quick Match: choose or change Rookie, Pro, or Elite CPU difficulty before or during a solo match. CPU levels differ in reaction time, movement speed, shot strength, and tactics.
 - Local 1v1: two humans share a keyboard.
 - Cup Match: win three rounds against increasingly challenging CPU opponents.
 - Draws are resolved with Rock, Paper, Scissors. Both local players choose privately in sequence; repeat matching choices.
-- On-screen buttons for touch devices. Optional synthesized goal sound.
+- On-screen buttons for touch devices. Optional synthesized sounds for kickoff, jumps, slides, kicks, power shots, goals and full time. Click Sound Off to enable and hear a confirmation tone.
 
 ## Controls
 
@@ -35,7 +35,7 @@ Open http://localhost:3000. Run `yarn build` to check a production build.
 
 Run the physics unit tests with Node.js 22.6 or later: 
 
-`node --experimental-strip-types --test tests/soccer-engine.test.mjs`
+`node --experimental-strip-types --test tests/*.test.mjs`
 
 ## Online multiplayer
 

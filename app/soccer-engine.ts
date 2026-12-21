@@ -12,7 +12,15 @@ export type Input = { left: boolean; right: boolean; jump: boolean; slide: boole
 export type Player = { x: number; y: number; vx: number; vy: number; face: number; kick: number; slide: number; power: number; cooldown: number; jumpHeld: boolean; slideHeld: boolean; phase: number };
 export type Ball = { x: number; y: number; vx: number; vy: number; spin: number; glow: number };
 export type Difficulty = 'rookie' | 'pro' | 'elite';
-export type Match = { players: [Player, Player]; ball: Ball; score: [number, number]; time: number; pause: number; banner: string; done: boolean; elapsed: number; ai: Input; think: number; goalSide: number; goalFlash: number };
+// Profiles deliberately vary reaction time, movement, shot strength and tactics.
+export const AI_PROFILES = {
+  rookie: {speed: 185, reaction: .38, prediction: .04, attackOffset: 49, shooting: .66, jump: false, slide: false, power: false},
+  pro: {speed: 290, reaction: .14, prediction: .21, attackOffset: 32, shooting: .91, jump: true, slide: true, power: true},
+  elite: {speed: 365, reaction: .055, prediction: .38, attackOffset: 22, shooting: 1.12, jump: true, slide: true, power: true},
+} as const;
+export type MatchEvent = 'kickoff' | 'jump' | 'slide' | 'kick' | 'power' | 'goal' | 'fulltime';
+
+export type Match = { players: [Player, Player]; ball: Ball; score: [number, number]; time: number; pause: number; banner: string; done: boolean; elapsed: number; ai: Input; think: number; goalSide: number; goalFlash: number; events: MatchEvent[] };
 export const emptyInput = (): Input => ({ left: false, right: false, jump: false, slide: false, kick: false, power: false });
 function player(x: number, face: number): Player {
   return {x, y: GROUND, vx: 0, vy: 0, face, kick: 0, slide: 0, power: 0, cooldown: 0, jumpHeld: false, slideHeld: false, phase: 0};
@@ -21,12 +29,13 @@ function kickOff(g: Match) {
   g.players = [player(285, 1), player(675, -1)];
   g.ball = {x: WIDTH/2, y: 235, vx: 0, vy: 0, spin: 0, glow: 0};
   g.pause = 1.45;
+  g.ai = emptyInput(); g.think = 0;
 }
 export function newMatch(): Match {
-  const g: Match = {players: [player(285, 1), player(675, -1)], ball: {x: WIDTH/2, y: 235, vx: 0, vy: 0, spin: 0, glow: 0}, score: [0, 0], time: MATCH_LENGTH, pause: 2.5, banner: 'KICK OFF', done: false, elapsed: 0, ai: emptyInput(), think: 0, goalSide: -1, goalFlash: 0};
+  const g: Match = {players: [player(285, 1), player(675, -1)], ball: {x: WIDTH/2, y: 235, vx: 0, vy: 0, spin: 0, glow: 0}, score: [0, 0], time: MATCH_LENGTH, pause: 2.5, banner: 'KICK OFF', done: false, elapsed: 0, ai: emptyInput(), think: 0, goalSide: -1, goalFlash: 0, events: []};
   return g;
 }
-function move(p: Player, input: Input, dt: number, speed: number) {
+function move(p: Player, input: Input, dt: number, speed: number, events: MatchEvent[]) {
   const dir = Number(input.right) - Number(input.left);
   const grounded = p.y >= GROUND - .1;
   p.kick = Math.max(0, p.kick - dt);
@@ -34,9 +43,9 @@ function move(p: Player, input: Input, dt: number, speed: number) {
   p.cooldown = Math.max(0, p.cooldown - dt);
   p.power = Math.max(0, p.power - dt);
   if (dir && p.slide <= 0) p.face = dir;
-  if (grounded && input.jump && !p.jumpHeld && !p.slide) p.vy = -570;
+  if (grounded && input.jump && !p.jumpHeld && !p.slide) {p.vy = -570; events.push('jump');}
   if (grounded && input.slide && !p.slideHeld && !p.slide && p.cooldown <= 0) {
-    p.slide = .37; p.cooldown = .85; p.vx = p.face * 520;
+    p.slide = .37; p.cooldown = .85; p.vx = p.face * 520; events.push('slide');
   }
   p.jumpHeld = input.jump;
   p.slideHeld = input.slide;
@@ -55,19 +64,30 @@ function aiInput(g: Match, difficulty: Difficulty, dt: number): Input {
   g.think -= dt;
   if (g.think > 0) return g.ai;
   const p = g.players[1], b = g.ball;
-  const delay = difficulty === 'elite' ? .065 : difficulty === 'pro' ? .12 : .24;
-  g.think = delay;
-  const predicted = clamp(b.x + b.vx*.23, LEFT+30, RIGHT-30);
-  const target = b.x < WIDTH*.34 && b.vx >= -45 ? WIDTH*.7 : clamp(predicted + 32, LEFT+24, RIGHT-24);
-  const dx = target - p.x;
-  const near = Math.abs(b.x-p.x) < 86;
+  const profile = AI_PROFILES[difficulty];
+  g.think = profile.reaction;
+  const predicted = clamp(b.x + b.vx*profile.prediction, LEFT+30, RIGHT-30);
+  // Rookie guards its own half unless the ball comes close. Elite presses anywhere.
+  const target = difficulty === 'rookie' && b.x < WIDTH*.44
+    ? WIDTH*.71
+    : difficulty === 'pro' && b.x < WIDTH*.27 && b.vx >= -45
+      ? WIDTH*.64
+      : clamp(predicted + profile.attackOffset, LEFT+24, RIGHT-24);
+  const dx = target-p.x;
+  const near = Math.abs(b.x-p.x) < (difficulty === 'elite' ? 110 : 86);
   const elevated = b.y < p.y-76 && b.y > p.y-235;
   const retreat = b.x > p.x+12 && b.x-p.x < 115 && b.y > GROUND-60;
-  const shoot = near && b.y > p.y-90 && b.y < p.y+8 && b.x < p.x-5;
-  g.ai = { left: dx < -11, right: dx > 11, jump: (near && elevated || retreat) && p.y >= GROUND-.1, slide: difficulty !== 'rookie' && p.x-b.x > 65 && p.x-b.x < 140 && b.y > GROUND-40 && p.face < 0, kick: shoot, power: shoot && difficulty !== 'rookie' && p.power <= 0 && b.x < p.x && Math.random() < (difficulty === 'elite' ? .72 : .38) };
+  const shoot = Math.abs(b.x-p.x) < 83 && b.y > p.y-88 && b.y < p.y+8 && b.x < p.x-5;
+  const power = profile.power && shoot && p.power <= 0 && (difficulty === 'elite' || b.x > WIDTH*.5);
+  g.ai = {
+    left: dx < -11, right: dx > 11,
+    jump: profile.jump && (near && elevated || retreat) && p.y >= GROUND-.1,
+    slide: profile.slide && p.x-b.x > 70 && p.x-b.x < 140 && b.y > GROUND-40 && p.face < 0,
+    kick: shoot, power,
+  };
   return g.ai;
 }
-function hitBall(p: Player, b: Ball, input: Input, defaultFace: number) {
+function hitBall(p: Player, b: Ball, input: Input, defaultFace: number, events: MatchEvent[], strength = 1) {
   const dx = b.x-p.x, dy = b.y-(p.y-25);
   const inReach = Math.abs(dx) < 83 && dy > -63 && dy < 34;
   const power = input.power && p.power <= 0;
@@ -75,8 +95,9 @@ function hitBall(p: Player, b: Ball, input: Input, defaultFace: number) {
     const face = Math.abs(dx) > 8 ? Math.sign(dx) : defaultFace;
     p.face = face; p.kick = .28;
     if (power) p.power = POWER_RECHARGE;
-    b.vx = face*(power ? 920 : 560) + p.vx*.24;
-    b.vy = -(power ? 240 : 340) + p.vy*.11;
+    events.push(power ? 'power' : 'kick');
+    b.vx = face*(power ? 920 : 560)*strength + p.vx*.24;
+    b.vy = -(power ? 240 : 340)*strength + p.vy*.11;
     b.glow = power ? .48 : .08;
   }
 }
@@ -98,13 +119,13 @@ export function step(g: Match, inputs: [Input, Input], dt: number, solo: boolean
   if (g.done) return;
   g.elapsed += dt;
   g.goalFlash = Math.max(0, g.goalFlash-dt);
-  if (g.pause > 0) { g.pause = Math.max(0, g.pause-dt); if (!g.pause) g.banner = 'PLAY'; return; }
+  if (g.pause > 0) { g.pause = Math.max(0, g.pause-dt); if (!g.pause) {g.banner = 'PLAY'; g.events.push('kickoff');} return; }
   g.time = Math.max(0, g.time-dt);
-  if (g.time <= .00001) { g.time = 0; g.done = true; g.banner = 'FULL TIME'; return; }
+  if (g.time <= .00001) { g.time = 0; g.done = true; g.banner = 'FULL TIME'; g.events.push('fulltime'); return; }
   const b = g.ball;
   const controls: [Input, Input] = [inputs[0], solo ? aiInput(g, difficulty, dt) : inputs[1]];
-  move(g.players[0], controls[0], dt, 320);
-  move(g.players[1], controls[1], dt, solo ? ({rookie: 242, pro: 300, elite: 340}[difficulty]) : 320);
+  move(g.players[0], controls[0], dt, 320, g.events);
+  move(g.players[1], controls[1], dt, solo ? AI_PROFILES[difficulty].speed : 320, g.events);
   const [p1,p2] = g.players;
   if (Math.abs(p1.y-p2.y)<70 && Math.abs(p1.x-p2.x)<44) {
     const sign = p1.x <= p2.x ? 1 : -1;
@@ -112,7 +133,7 @@ export function step(g: Match, inputs: [Input, Input], dt: number, solo: boolean
     p1.x = clamp(p1.x-sign*nudge,LEFT+22,RIGHT-22);
     p2.x = clamp(p2.x+sign*nudge,LEFT+22,RIGHT-22);
   }
-  for (let i=0; i<2; i++) hitBall(g.players[i], b, controls[i], i === 0 ? 1 : -1);
+  for (let i=0; i<2; i++) hitBall(g.players[i], b, controls[i], i === 0 ? 1 : -1, g.events, solo && i === 1 ? AI_PROFILES[difficulty].shooting : 1);
   b.vy += 850*dt;
   b.vx *= Math.pow(.91,dt);
   b.vx = clamp(b.vx,-1050,1050); b.vy = clamp(b.vy,-820,820);
@@ -139,6 +160,7 @@ export function step(g: Match, inputs: [Input, Input], dt: number, solo: boolean
   const scorer = b.y >= CROSSBAR+BALL_RADIUS && b.x < LEFT-BALL_RADIUS ? 1 : b.y >= CROSSBAR+BALL_RADIUS && b.x > RIGHT+BALL_RADIUS ? 0 : -1;
   if (scorer !== -1) {
     g.score[scorer]++;
+    g.events.push('goal');
     g.goalSide = scorer; g.goalFlash = 1.5; g.banner = 'GOAL!';
     kickOff(g);
   }

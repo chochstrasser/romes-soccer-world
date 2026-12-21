@@ -30,3 +30,6 @@
 .arcade-touch-buttons button{touch-action:none;user-select:none;color:var(--text);border:1px solid #4a6050;background:#1a2a21;border-radius:8px;min-height:46px;font-weight:700;font-size:12px}
 .arcade-touch-buttons button:active,.arcade-touch-buttons button.arcade-power-button{color:#122016;background:#c4ef70}.arcade-touch-buttons button:disabled{opacity:.4;cursor:default}
 @media(pointer:coarse),(max-width:760px){.arcade-touch{display:flex}.arcade-match-info{gap:5px;padding:4px 4px 10px}.power-meter{grid-template-columns:1fr;gap:3px;font-size:8px}.power-meter b{font-size:7px}.arcade-clock strong{font-size:22px}.arcade-controls .key-row{flex-wrap:wrap}.arcade-controls{gap:10px}.arcade-tip{max-width:none}.arcade-v2 .score-team{letter-spacing:0}.arcade-overlay-card{width:100%;padding:18px 12px}.arcade-v2 .game-overlay{position:relative;inset:auto;margin-top:10px;padding:0;overflow:visible;backdrop-filter:none;background:none}.arcade-overlay-card h3{font-size:24px}.arcade-overlay-card .rps-buttons{gap:5px;margin:10px 0}.arcade-overlay-card .rps-buttons button{padding:10px 6px;font-size:10px}.arcade-toolbar select,.arcade-toolbar button{padding:8px}}
+
+.arcade-toolbar button.sound-active{border-color:var(--lime);color:var(--lime)}
+.arcade-audio-status{margin:0 0 12px;color:#e5c987;font-size:12px;line-height:1.5}
