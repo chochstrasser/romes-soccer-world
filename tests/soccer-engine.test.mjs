@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newMatch, step, emptyInput, duel, GROUND, GOAL, WIDTH, CROSSBAR, POWER_RECHARGE} from '../app/soccer-engine.ts';
+import {newMatch, step, emptyInput, duel, chooseKickoff, GROUND, GOAL, WIDTH, CROSSBAR, POWER_RECHARGE} from '../app/soccer-engine.ts';
 
 const idle=()=>[emptyInput(),emptyInput()];
 const frame=(g,controls=idle(),n=1,solo=false)=>{for(let i=0;i<n;i++)step(g,controls,1/120,solo,'pro');};
@@ -37,7 +37,7 @@ test('high shots rebound instead of counting as goals',()=>{
   frame(g);assert.deepEqual(g.score,[0,0]);assert.ok(g.ball.vx<0);
 });
 test('computer opponent moves and match state stays finite',()=>{
-  const g=newMatch();g.pause=0;const start=g.players[1].x;
+  const g=newMatch(()=>0);g.pause=0;const start=g.players[1].x;
   frame(g,idle(),60,true);assert.notEqual(g.players[1].x,start);
   frame(g,idle(),20000,true);assert.ok(g.done);
   for(const value of [g.ball.x,g.ball.y,g.ball.vx,g.ball.vy])assert.ok(Number.isFinite(value));
@@ -53,7 +53,7 @@ test('CPU levels have measurably different running speeds and reaction times',()
   const levels=['rookie','pro','elite'];
   const speeds=[],react=[];
   for(const difficulty of levels){
-    const g=newMatch();g.pause=0;g.players[1].x=740;
+    const g=newMatch();g.pause=0;g.kickoffElapsed=2;g.players[1].x=740;
     g.ball={...g.ball,x:540,y:205,vx:0,vy:0};
     step(g,idle(),1/120,true,difficulty);react.push(g.think);
     for(let i=0;i<34;i++)step(g,idle(),1/120,true,difficulty);
@@ -64,7 +64,7 @@ test('CPU levels have measurably different running speeds and reaction times',()
 });
 test('Rookie cannot power shoot, while Elite uses a power shot',()=>{
   for(const difficulty of ['rookie','elite']){
-    const g=newMatch();g.pause=0;
+    const g=newMatch();g.pause=0;g.kickoffElapsed=2;g.players[0].x=120;
     g.ball={...g.ball,x:g.players[1].x-58,y:GROUND-30,vx:0,vy:0};
     step(g,idle(),1/120,true,difficulty);
     assert.ok(g.ball.vx<0);
@@ -88,4 +88,42 @@ test('match emits audio events on kickoff, successful actions, goals and full ti
   frame(g);assert.ok(g.events.splice(0).includes('goal'));
   g.pause=0;g.time=.005;
   frame(g);assert.deepEqual(g.events.splice(0),['fulltime']);
+});
+
+test('opening tactics are varied and never repeat on consecutive kickoffs',()=>{
+  const styles=[.01,.26,.51,.76].map(n=>chooseKickoff(()=>n).style);
+  assert.equal(new Set(styles).size,4);
+  for(const style of styles)for(const n of [.01,.26,.51,.76]){
+    assert.notEqual(chooseKickoff(()=>n,style).style,style);
+  }
+  const g=newMatch(()=>0);const prior=g.kickoff.style;g.pause=0;
+  g.ball={...g.ball,x:WIDTH-GOAL+20,y:GROUND-18,vx:300};
+  step(g,idle(),1/120,true,'pro',()=>0);
+  assert.notEqual(g.kickoff.style,prior);
+  assert.equal(g.kickoffElapsed,0);
+});
+test('different CPU kickoff plans produce different actual opening movements',()=>{
+  const positions=[];
+  for(const seed of [.01,.26,.51]){
+    const g=newMatch(()=>seed);g.pause=0;
+    for(let i=0;i<32;i++)step(g,idle(),1/120,true,'pro');
+    positions.push(g.players[1].x);
+  }
+  assert.ok(positions[0]<675,JSON.stringify(positions)); // charge the ball
+  assert.ok(Math.abs(positions[1]-675)<1,JSON.stringify(positions)); // wait
+  assert.ok(positions[2]>675,JSON.stringify(positions)); // feint backward
+});
+test('randomized plans never alter the symmetric local two-player kickoff',()=>{
+  const a=newMatch(()=>.01),b=newMatch(()=>.76);
+  a.pause=b.pause=0;
+  for(let i=0;i<120;i++){step(a,idle(),1/120,false,'pro');step(b,idle(),1/120,false,'pro');}
+  assert.deepEqual(a.players,b.players);assert.deepEqual(a.ball,b.ball);
+});
+test('Pro and Elite defeat a motionless player across varied kickoff seeds',()=>{
+  for(const difficulty of ['pro','elite'])for(const seed of [.01,.26,.51,.76]){
+    const random=()=>seed,g=newMatch(random);
+    for(let i=0;i<24000&&!g.done;i++)step(g,idle(),1/120,true,difficulty,random);
+    assert.ok(g.done);
+    assert.ok(g.score[1]>g.score[0],difficulty+' '+seed+' '+g.score);
+  }
 });

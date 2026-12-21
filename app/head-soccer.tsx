@@ -16,14 +16,20 @@ const keyMap: Record<string, [number, Key]> = {
 const levels: Difficulty[] = ['rookie','pro','elite'];
 const labels: Record<Choice,string> = {rock:'✊ Rock',paper:'✋ Paper',scissors:'✌ Scissors'};
 const actionLabels: Record<Key,string> = {left:'←',right:'→',jump:'↑ Jump',slide:'↓ Slide',kick:'Kick',power:'Power'};
-const actions: Key[] = ['left','right','jump','slide','kick','power'];
+const directions: Key[] = ['left','right','jump','slide'];
+const shots: Key[] = ['kick','power'];
 const snapshot = (g: ReturnType<typeof newMatch>)=>({score:[...g.score],time:Math.ceil(g.time),banner:g.banner,power:g.players.map(p=>p.power),done:g.done});
 export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>void}) {
   const section = useRef<HTMLElement>(null);
+  const playArea = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [expanded,setExpanded] = useState(false);
+  const expandedRef = useRef(false);
+  const nativeFullscreen = useRef(false);
   const match = useRef(newMatch());
   const keys = useRef<[Input,Input]>([emptyInput(),emptyInput()]);
   const touch = useRef<[Input,Input]>([emptyInput(),emptyInput()]);
+  const touchPulse = useRef<[Input,Input]>([emptyInput(),emptyInput()]);
   const phaseRef = useRef<Phase>('ready');
   const [phase,setPhase] = useState<Phase>('ready');
   const [state,setState] = useState(()=>snapshot(match.current));
@@ -40,6 +46,59 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
   const activeLevel = mode==='tournament'?levels[round]:difficulty;
   const rightName = !solo?'PLAYER 2':('CPU · '+activeLevel.toUpperCase());
   const changePhase = (value:Phase) => {phaseRef.current=value;setPhase(value);};
+  const setGameView = (value:boolean) => {expandedRef.current=value;setExpanded(value);};
+  const toggleFullscreen = async () => {
+    const area=playArea.current;
+    if(!area) return;
+    if(expandedRef.current) {
+      setGameView(false);
+      if(document.fullscreenElement===area) {
+        try {await document.exitFullscreen();} catch { /* the in-page view still exits */ }
+      }
+      area.scrollIntoView({block:'start'});
+    } else {
+      // CSS expansion always works, including iPhone Safari without element fullscreen.
+      setGameView(true);
+      if(area.requestFullscreen && document.fullscreenEnabled) {
+        try {
+          await area.requestFullscreen();
+          if(!expandedRef.current && document.fullscreenElement===area) await document.exitFullscreen();
+        } catch { /* keep the in-page fullscreen fallback */ }
+      }
+    }
+    if(phaseRef.current==='running') canvas.current?.focus({preventScroll:true});
+  };
+  useEffect(()=>{
+    const onFullscreenChange=()=>{
+      if(document.fullscreenElement===playArea.current) nativeFullscreen.current=true;
+      else if(nativeFullscreen.current) {
+        nativeFullscreen.current=false;
+        expandedRef.current=false;
+        setExpanded(false);
+      }
+    };
+    document.addEventListener('fullscreenchange',onFullscreenChange);
+    return()=>document.removeEventListener('fullscreenchange',onFullscreenChange);
+  },[]);
+  useEffect(()=>{
+    if(!expanded) return;
+    const previousBody=document.body.style.overflow;
+    const previousRoot=document.documentElement.style.overflow;
+    document.body.style.overflow='hidden';
+    document.documentElement.style.overflow='hidden';
+    const exitFallback=(event:KeyboardEvent)=>{
+      if(event.key==='Escape' && !document.fullscreenElement) {
+        expandedRef.current=false;
+        setExpanded(false);
+      }
+    };
+    window.addEventListener('keydown',exitFallback);
+    return()=>{
+      window.removeEventListener('keydown',exitFallback);
+      document.body.style.overflow=previousBody;
+      document.documentElement.style.overflow=previousRoot;
+    };
+  },[expanded]);
   const selectDifficulty = (next: Difficulty) => {
     setDifficulty(next);
     match.current.think = 0;
@@ -65,8 +124,11 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
   };
   const start = () => {
     match.current=newMatch();setState(snapshot(match.current));setFirst(null);setSecond(null);setHandoff(false);
-    keys.current=[emptyInput(),emptyInput()];touch.current=[emptyInput(),emptyInput()];
+    keys.current=[emptyInput(),emptyInput()];touch.current=[emptyInput(),emptyInput()];touchPulse.current=[emptyInput(),emptyInput()];
     changePhase('running');
+    if(!expandedRef.current && window.matchMedia('(pointer: coarse), (max-width: 760px)').matches) {
+      playArea.current?.scrollIntoView({block:'start',behavior:'auto'});
+    }
     canvas.current?.focus({preventScroll:true});
     resumeAudio();
   };
@@ -104,7 +166,7 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
   };
   useEffect(()=>{section.current?.scrollIntoView({behavior:'smooth',block:'start'});},[]);
   useEffect(()=>{
-    const clear = () => {keys.current=[emptyInput(),emptyInput()];touch.current=[emptyInput(),emptyInput()];};
+    const clear = () => {keys.current=[emptyInput(),emptyInput()];touch.current=[emptyInput(),emptyInput()];touchPulse.current=[emptyInput(),emptyInput()];};
     function pause() {clear();if(phaseRef.current==='running'){phaseRef.current='paused';setPhase('paused');}}
     function keydown(e:KeyboardEvent) {
       if (e.altKey||e.metaKey||e.ctrlKey) return;
@@ -142,9 +204,11 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
       const delta=Math.min(.12,(now-(last||now))/1000);last=now;
       if(phaseRef.current==='running'){
         const input=keys.current.map((k,i)=>{
-          const t=touch.current[i];return {left:k.left||t.left,right:k.right||t.right,jump:k.jump||t.jump,slide:k.slide||t.slide,kick:k.kick||t.kick,power:k.power||t.power};
+          const t=touch.current[i], pulse=touchPulse.current[i];
+          return {left:k.left||t.left,right:k.right||t.right,jump:k.jump||t.jump||pulse.jump,slide:k.slide||t.slide||pulse.slide,kick:k.kick||t.kick||pulse.kick,power:k.power||t.power||pulse.power};
         }) as [Input,Input];
         acc+=delta;
+        if(acc>=1/120) touchPulse.current=[emptyInput(),emptyInput()];
         while(acc>=1/120){step(g,input,1/120,solo,activeLevel);acc-=1/120;}
         const events = g.events.splice(0);
         if(soundEnabled.current && audioRef.current?.state==='running') {
@@ -166,15 +230,31 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
   };
   const resetDuel=()=>{setFirst(null);setSecond(null);setHandoff(false);};
   const title=winner===1?'PLAYER 1 WINS!':winner===2?(solo?'CPU WINS!':'PLAYER 2 WINS!'):winner===0?'SAME PICK!':'IT’S A DRAW.';
+  const touchButton=(index:number,action:Key)=><button key={action} type="button"
+    aria-label={'Player '+(index+1)+' '+action} className={action==='power'?'arcade-power-button':''}
+    disabled={phase!=='running'}
+    onPointerDown={e=>{
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      touch.current[index][action]=true;
+      touchPulse.current[index][action]=true;
+    }}
+    onPointerUp={()=>{touch.current[index][action]=false;}}
+    onPointerCancel={()=>{touch.current[index][action]=false;touchPulse.current[index][action]=false;}}
+    onLostPointerCapture={()=>{touch.current[index][action]=false;}}
+    onContextMenu={e=>e.preventDefault()}>{actionLabels[action]}</button>;
   const touchGroup=(index:number)=><div className="arcade-touch-group" aria-label={'Player '+(index+1)+' touch controls'}>
-    <p className="eyebrow">PLAYER {index+1}</p><div className="arcade-touch-buttons">{actions.map(action=><button key={action} type="button" aria-label={'Player '+(index+1)+' '+action} className={action==='power'?'arcade-power-button':''} disabled={phase!=='running'} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);touch.current[index][action]=true;}} onPointerUp={()=>{touch.current[index][action]=false;}} onPointerCancel={()=>{touch.current[index][action]=false;}} onLostPointerCapture={()=>{touch.current[index][action]=false;}}>{actionLabels[action]}</button>)}</div>
+    {!solo&&<p className="eyebrow">PLAYER {index+1}</p>}
+    <div className="touch-directions">{directions.map(action=>touchButton(index,action))}</div>
+    <div className="touch-shots">{shots.map(action=>touchButton(index,action))}</div>
   </div>;
   return <section ref={section} className="game-wrap arcade-v2" aria-label="Head Soccer">
     <div className="game-heading"><div><p className="eyebrow">ROME&apos;S ARCADE · {mode==='tournament'?'CUP':solo?'SOLO':'LOCAL 1V1'}</p><h2>HEAD <em>SOCCER.</em></h2><p className="game-desc">Jump, slide, volley and unleash your power shot. Sixty seconds to win.</p></div><button className="exit-button" onClick={onExit}>← BACK TO HOME</button></div>
-    <div className="arcade-toolbar"><div>{mode==='tournament'?<span className="arcade-round">CUP ROUND {round+1} / 3 · {activeLevel.toUpperCase()}</span>:solo?<label>DIFFICULTY <select value={difficulty} onChange={e=>selectDifficulty(e.target.value as Difficulty)} aria-label="CPU difficulty"><option value="rookie">Rookie — relaxed</option><option value="pro">Pro — balanced</option><option value="elite">Elite — fast</option></select></label>:<span>SHARED KEYBOARD MATCH</span>}</div><div className="arcade-actions"><button type="button" aria-pressed={soundStatus==='on'} className={soundStatus==='on'?'sound-active':''} onClick={()=>void toggleSound()}>{soundStatus==='on'?'SOUND ON':soundStatus==='starting'?'ENABLING…':soundStatus==='blocked'?'RETRY SOUND':'SOUND OFF'}</button>{(phase==='running'||phase==='paused')&&<button onClick={()=>{const running=phase==='running';keys.current=[emptyInput(),emptyInput()];touch.current=[emptyInput(),emptyInput()];changePhase(running?'paused':'running');if(!running){resumeAudio();canvas.current?.focus({preventScroll:true});}}}>{phase==='paused'?'RESUME':'PAUSE'}</button>}</div></div>
+    <div ref={playArea} className={'arcade-playarea '+(expanded?'is-expanded ':'')+(solo?'is-solo':'is-local')}>
+    <div className="arcade-toolbar"><div>{mode==='tournament'?<span className="arcade-round">CUP ROUND {round+1} / 3 · {activeLevel.toUpperCase()}</span>:solo?<label className="difficulty-label">DIFFICULTY <span className="difficulty-select"><select value={difficulty} onChange={e=>selectDifficulty(e.target.value as Difficulty)} aria-label="CPU difficulty"><option value="rookie">Rookie — relaxed</option><option value="pro">Pro — balanced</option><option value="elite">Elite — fast</option></select></span></label>:<span>SHARED KEYBOARD MATCH</span>}</div><div className="arcade-actions"><button type="button" className="fullscreen-toggle" aria-pressed={expanded} onClick={()=>void toggleFullscreen()}><span aria-hidden="true">{expanded?'↙':'⛶'}</span> {expanded?'EXIT FULLSCREEN':'FULLSCREEN'}</button><button type="button" aria-pressed={soundStatus==='on'} className={soundStatus==='on'?'sound-active':''} onClick={()=>void toggleSound()}>{soundStatus==='on'?'SOUND ON':soundStatus==='starting'?'ENABLING…':soundStatus==='blocked'?'RETRY SOUND':'SOUND OFF'}</button>{(phase==='running'||phase==='paused')&&<button onClick={()=>{const running=phase==='running';keys.current=[emptyInput(),emptyInput()];touch.current=[emptyInput(),emptyInput()];touchPulse.current=[emptyInput(),emptyInput()];changePhase(running?'paused':'running');if(!running){resumeAudio();canvas.current?.focus({preventScroll:true});}}}>{phase==='paused'?'RESUME':'PAUSE'}</button>}</div></div>
     {soundStatus==='blocked'&&<p className="arcade-audio-status" role="status">Sound could not start. Click Retry Sound and check your browser or device audio.</p>}
     <div className="game-panel">
-      <div className="scorebar"><div className="score-team"><span className="team-dot lime"/>PLAYER 1</div><div className="score-numbers">{state.score[0]} <span>:</span> {state.score[1]}</div><div className="score-team right">{rightName}<span className="team-dot white"/></div></div>
+      <div className="scorebar"><div className="score-team"><span className="team-dot gold"/>PLAYER 1</div><div className="score-numbers">{state.score[0]} <span>:</span> {state.score[1]}</div><div className="score-team right">{rightName}<span className="team-dot white"/></div></div>
       <div className="arcade-match-info"><div className="power-meter"><span>P1 POWER</span><div role="progressbar" aria-label="Player 1 power charge" aria-valuenow={Math.round(100*(1-state.power[0]/POWER_RECHARGE))}><i style={{width:100*(1-state.power[0]/POWER_RECHARGE)+'%'}}/></div><b>{state.power[0]>0?'CHARGING':'READY'}</b></div><div className="arcade-clock"><strong>{String(state.time).padStart(2,'0')}</strong><span>SEC</span></div><div className="power-meter opponent-meter"><span>{solo?'CPU':'P2'} POWER</span><div role="progressbar" aria-label="Opponent power charge" aria-valuenow={Math.round(100*(1-state.power[1]/POWER_RECHARGE))}><i style={{width:100*(1-state.power[1]/POWER_RECHARGE)+'%'}}/></div><b>{state.power[1]>0?'CHARGING':'READY'}</b></div></div>
       <div className="arena-frame"><canvas className="game-canvas" ref={canvas} width={WIDTH} height={HEIGHT} aria-label="Side-view soccer arena" tabIndex={0}/>
       {phase!=='running'&&<div className="game-overlay"><div className="overlay-card arcade-overlay-card">
@@ -185,7 +265,8 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
         </>}
       </div></div>}</div>
     </div>
-    <div className="controls-grid arcade-controls"><div><p className="eyebrow">PLAYER 1</p><div className="key-row"><kbd>←</kbd><kbd>→</kbd><span>RUN</span><kbd>↑</kbd><span>JUMP</span><kbd>↓</kbd><span>SLIDE</span></div><div className="key-row"><kbd>A</kbd><span>SHOOT</span><kbd>S</kbd><span>POWER SHOT</span></div></div>{!solo&&<div><p className="eyebrow">PLAYER 2</p><div className="key-row"><kbd>J</kbd><kbd>L</kbd><span>RUN</span><kbd>I</kbd><span>JUMP</span><kbd>K</kbd><span>SLIDE</span></div><div className="key-row"><kbd>F</kbd><span>SHOOT</span><kbd>G</kbd><span>POWER SHOT</span></div></div>}<p className="arcade-tip">Power shots recharge in 4 seconds. Jump into a high ball to head it over your opponent.</p></div>
     <div className="arcade-touch">{touchGroup(0)}{!solo&&touchGroup(1)}</div>
+    </div>
+    <div className="controls-grid arcade-controls"><div><p className="eyebrow">PLAYER 1</p><div className="key-row"><kbd>←</kbd><kbd>→</kbd><span>RUN</span><kbd>↑</kbd><span>JUMP</span><kbd>↓</kbd><span>SLIDE</span></div><div className="key-row"><kbd>A</kbd><span>SHOOT</span><kbd>S</kbd><span>POWER SHOT</span></div></div>{!solo&&<div><p className="eyebrow">PLAYER 2</p><div className="key-row"><kbd>J</kbd><kbd>L</kbd><span>RUN</span><kbd>I</kbd><span>JUMP</span><kbd>K</kbd><span>SLIDE</span></div><div className="key-row"><kbd>F</kbd><span>SHOOT</span><kbd>G</kbd><span>POWER SHOT</span></div></div>}<p className="arcade-tip">Power shots recharge in 4 seconds. Jump into a high ball to head it over your opponent.</p></div>
   </section>;
 }

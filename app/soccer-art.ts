@@ -36,12 +36,12 @@ export function stadium(ctx: CanvasRenderingContext2D) {
       const x=col*15+((row%2)*7);
       const hash=(row*173+col*73+row*col*41)%17;
       oval(ctx,x,y+10,3.3,3.5,['#647974','#738675','#405b58','#c3d2a8','#8b9b92'][hash%5]);
-      ctx.fillStyle=hash%6===0?'#b9df6b':'#49635d';ctx.fillRect(x-4,y+15,8,9);
+      ctx.fillStyle=hash%6===0?'#e7b548':'#49635d';ctx.fillRect(x-4,y+15,8,9);
     }
     line(ctx,0,y+28,W,y+28,'#101e21',2);
   }
   ctx.fillStyle='#152c2a';ctx.fillRect(0,353,W,48);
-  ctx.font='bold 18px Arial';ctx.textAlign='center';ctx.fillStyle='#bddb97';
+  ctx.font='bold 18px Arial';ctx.textAlign='center';ctx.fillStyle='#e7b548';
   ctx.fillText("ROME'S WORLD  ⚡  PLAY WITH HEART",W/2,383);
   const turf=ctx.createLinearGradient(0,401,0,H);turf.addColorStop(0,'#4e8c55');turf.addColorStop(.47,'#2e6c47');turf.addColorStop(1,'#153b30');
   ctx.fillStyle=turf;ctx.fillRect(0,401,W,H-401);
@@ -53,7 +53,7 @@ export function stadium(ctx: CanvasRenderingContext2D) {
   goal(ctx,true);goal(ctx,false);
 }
 function athlete(ctx:CanvasRenderingContext2D,p:Player,side:number) {
-  const color=side===0?'#c4ef70':'#92c7f4', dark=side===0?'#446831':'#23577c';
+  const color=side===0?'#e7b548':'#92c7f4', dark=side===0?'#a56e1f':'#23577c';
   oval(ctx,p.x,GROUND+3,p.y<GROUND-2?17:30,6,'#071b1580');
   ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.face,1);
   if(p.slide>0){ctx.rotate(-.88);ctx.translate(8,-8);}
@@ -86,7 +86,7 @@ export function renderMatch(ctx: CanvasRenderingContext2D,g: Match,bg:HTMLCanvas
   if(b.glow>0.1){
     const glow=ctx.createRadialGradient(b.x,b.y,3,b.x,b.y,66);glow.addColorStop(0,'#fffac5cc');glow.addColorStop(1,'#e4ed7200');
     ctx.fillStyle=glow;ctx.fillRect(b.x-66,b.y-66,132,132);
-    for(let i=1;i<5;i++)oval(ctx,b.x-b.vx*i*.017,b.y-b.vy*i*.017,Math.max(3,15-i*2),Math.max(3,15-i*2),'#d9ef8b44');
+    for(let i=1;i<5;i++)oval(ctx,b.x-b.vx*i*.017,b.y-b.vy*i*.017,Math.max(3,15-i*2),Math.max(3,15-i*2),'#e7b54844');
   }
   ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.spin);
   oval(ctx,0,0,BALL_RADIUS,BALL_RADIUS,'#f7f9e9');
@@ -100,12 +100,12 @@ export function renderMatch(ctx: CanvasRenderingContext2D,g: Match,bg:HTMLCanvas
   ctx.restore();
   if(g.pause>0){
     ctx.fillStyle='#061a19bc';ctx.fillRect(W/2-174,55,348,83);
-    ctx.textAlign='center';ctx.fillStyle='#d4f58c';ctx.font='900 34px Arial';
+    ctx.textAlign='center';ctx.fillStyle='#f3ce73';ctx.font='900 34px Arial';
     ctx.fillText(g.banner==='GOAL!'?'GOAL!':Math.ceil(g.pause).toString(),W/2,100);
     ctx.fillStyle='#f0f6e9';ctx.font='bold 12px Arial';ctx.fillText(g.banner==='GOAL!'?'NEXT KICK OFF':'GET READY',W/2,121);
     if(g.goalFlash>0)for(let i=0;i<32;i++){
       const x=W/2+Math.sin(i*2.4)*(170+(1.5-g.goalFlash)*230),y=45+(i*29)%270+(1.5-g.goalFlash)*85;
-      ctx.fillStyle=i%2?'#c4ef70':'#92c7f4';ctx.fillRect(x,y,4,8);
+      ctx.fillStyle=i%2?'#e7b548':'#92c7f4';ctx.fillRect(x,y,4,8);
     }
   }
 }
