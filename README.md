@@ -2,31 +2,41 @@
 
 A dark, minimalist soccer-focused personal website built with Next.js, React, and TypeScript.
 
-## Features
-- Soccer-focused landing page for Rome
-- Responsive layout
-- Head Soccer arcade game
-- One-player mode against a computer opponent
-- Two-player local mode on one keyboard
-- 60-second matches and rock-paper-scissors tie-breaker
+## Head Soccer
+
+An original side-view arcade soccer game. Play 60-second matches, jump for headers, slide along the pitch, and use a rechargeable power shot.
+
+- Quick Match: choose Rookie, Pro, or Elite CPU difficulty.
+- Local 1v1: two humans share a keyboard.
+- Cup Match: win three rounds against increasingly challenging CPU opponents.
+- Draws are resolved with Rock, Paper, Scissors. Both local players choose privately in sequence; repeat matching choices.
+- On-screen buttons for touch devices. Optional synthesized goal sound.
+
+## Controls
+
+| Action | Player 1 | Player 2 (local) |
+|---|---|---|
+| Run | Left / Right arrows | J / L |
+| Jump | Up arrow | I |
+| Slide | Down arrow | K |
+| Normal shot | A | F |
+| Power shot | S | G |
+
+Power shots recharge in four seconds. Escape pauses a running match.
 
 ## Run locally
-
-Install dependencies with Yarn, then start the development server:
 
 ```bash
 yarn install
 yarn dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000. Run `yarn build` to check a production build.
 
-## Controls
+Run the physics unit tests with Node.js 22.6 or later: 
 
-Player 1: Arrow keys to move, A for a normal kick, S for a power kick.
-
-Local Player 2: W/A/S/D to move, F for a normal kick, G for a power kick.
+`node --experimental-strip-types --test tests/soccer-engine.test.mjs`
 
 ## Online multiplayer
 
-Online 1v1 is not connected yet. It needs a realtime room/signaling service so two separate browsers can exchange player input and game state. A free Supabase Realtime project is a suitable next step; this requires creating a Supabase project and adding its public URL/key to the app.
+Online 1v1 is not connected yet. It needs a realtime room/signaling service so separate browsers can exchange player input and game state. No online services or account credentials are required for the current local modes.
