@@ -40,3 +40,11 @@ Run the physics unit tests with Node.js 22.6 or later:
 ## Online multiplayer
 
 Online 1v1 is not connected yet. It needs a realtime room/signaling service so separate browsers can exchange player input and game state. No online services or account credentials are required for the current local modes.
+
+## Mobile and fullscreen
+Choose Fullscreen in the match toolbar for an edge-to-edge game view. Browsers supporting element fullscreen use it; other browsers use a viewport-filling fallback. On landscape phones in solo/cup mode, movement is on the left, shooting on the right, and the pitch stays visible between them. Portrait and local games keep controls directly below the pitch.
+
+CPU kickoffs randomly switch between four opening tactics, without the same style repeating after a goal. Pro and Elite aim shots below the crossbar, lob over stationary defenders, and recover toward midfield after fast shots.
+
+## Rome's soccer journey
+`app/soccer-journey.ts` lists Rome's teams. The first chapter links to the official Ballerz FC teams page (Spanish Fork Boys U9, District, Coach Jorge Chacon). Add new chapters as his soccer journey develops.
