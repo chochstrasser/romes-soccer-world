@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { WIDTH, HEIGHT, POWER_RECHARGE, newMatch, emptyInput, step, duel, type Choice, type Difficulty, type Input } from './soccer-engine';
 import { stadium, renderMatch } from './soccer-art';
+import { createGameAudio, playGameSound } from './soccer-audio';
 
 export type GameMode = 'solo' | 'local' | 'tournament';
 type Phase = 'ready' | 'running' | 'paused' | 'finished';
@@ -31,27 +32,75 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
   const [first,setFirst] = useState<Choice|null>(null);
   const [second,setSecond] = useState<Choice|null>(null);
   const [handoff,setHandoff] = useState(false);
-  const [sound,setSound] = useState(false);
+  const [soundStatus,setSoundStatus] = useState<'off'|'starting'|'on'|'blocked'>('off');
+  const soundEnabled = useRef(false);
+  const audioRequest = useRef(0);
   const audioRef = useRef<AudioContext|null>(null);
   const solo = mode!=='local';
   const activeLevel = mode==='tournament'?levels[round]:difficulty;
-  const rightName = !solo?'PLAYER 2':mode==='tournament'?('CPU · '+activeLevel.toUpperCase()):'CPU';
+  const rightName = !solo?'PLAYER 2':('CPU · '+activeLevel.toUpperCase());
   const changePhase = (value:Phase) => {phaseRef.current=value;setPhase(value);};
+  const selectDifficulty = (next: Difficulty) => {
+    setDifficulty(next);
+    match.current.think = 0;
+    match.current.ai = emptyInput();
+    if(phaseRef.current==='running') {
+      keys.current = [emptyInput(),emptyInput()];
+      canvas.current?.focus({preventScroll:true});
+    }
+  };
+  const resumeAudio = () => {
+    const audio = audioRef.current;
+    if(soundEnabled.current && audio && audio.state!=='running') {
+      const request = audioRequest.current;
+      void audio.resume().then(()=>{
+        if(audio.state!=='running') throw new Error('Audio is not running');
+      }).catch(()=>{
+        if(request===audioRequest.current && soundEnabled.current) {
+          soundEnabled.current=false;
+          setSoundStatus('blocked');
+        }
+      });
+    }
+  };
   const start = () => {
     match.current=newMatch();setState(snapshot(match.current));setFirst(null);setSecond(null);setHandoff(false);
     keys.current=[emptyInput(),emptyInput()];touch.current=[emptyInput(),emptyInput()];
     changePhase('running');
     canvas.current?.focus({preventScroll:true});
-    if(sound) {
-      audioRef.current ??= new AudioContext();
-      void audioRef.current.resume().catch(()=>{});
-    }
+    resumeAudio();
   };
-  const toggleSound = () => {
-    if (!sound) {
-      try {audioRef.current ??= new AudioContext();void audioRef.current.resume().catch(()=>{});} catch {return;}
+  const toggleSound = async () => {
+    const request = ++audioRequest.current;
+    if(soundEnabled.current || soundStatus==='starting') {
+      soundEnabled.current = false;
+      setSoundStatus('off');
+      if(audioRef.current?.state==='running') void audioRef.current.suspend().catch(()=>{});
+      if(phaseRef.current==='running')canvas.current?.focus({preventScroll:true});
+      return;
     }
-    setSound(!sound);
+    setSoundStatus('starting');
+    try {
+      if(!audioRef.current || audioRef.current.state==='closed') audioRef.current = createGameAudio();
+      const audio = audioRef.current;
+      // Context creation and resume happen directly inside a user gesture.
+      const resumed = audio.resume();
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([resumed,new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Audio unavailable')),1800);})]);
+      } finally {if(timeout!==undefined) clearTimeout(timeout);}
+      if (request !== audioRequest.current) return;
+      if (audio.state!=='running') throw new Error('Audio is not running');
+      soundEnabled.current = true;
+      playGameSound(audio,'enabled');
+      setSoundStatus('on');
+      if(phaseRef.current==='running')canvas.current?.focus({preventScroll:true});
+    } catch {
+      if(request===audioRequest.current) {
+        soundEnabled.current = false;
+        setSoundStatus('blocked');
+      }
+    }
   };
   useEffect(()=>{section.current?.scrollIntoView({behavior:'smooth',block:'start'});},[]);
   useEffect(()=>{
@@ -59,6 +108,7 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
     function pause() {clear();if(phaseRef.current==='running'){phaseRef.current='paused';setPhase('paused');}}
     function keydown(e:KeyboardEvent) {
       if (e.altKey||e.metaKey||e.ctrlKey) return;
+      if(e.target instanceof HTMLElement && (e.target.matches('select,input,textarea') || e.target.isContentEditable)) return;
       if (e.key==='Escape'&&phaseRef.current==='running') {pause();return;}
       if (phaseRef.current!=='running') return;
       const binding=keyMap[e.key.toLowerCase()];
@@ -75,17 +125,18 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
     document.addEventListener('visibilitychange',visibility);
     return()=>{window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',pause);document.removeEventListener('visibilitychange',visibility);};
   },[solo]);
-  useEffect(()=>()=>{if(audioRef.current)void audioRef.current.close().catch(()=>{});},[]);
+  useEffect(()=>()=>{
+    ++audioRequest.current;
+    soundEnabled.current=false;
+    const audio=audioRef.current;
+    audioRef.current=null;
+    if(audio && audio.state!=='closed')void audio.close().catch(()=>{});
+  },[]);
   useEffect(()=>{
     const ctx=canvas.current?.getContext('2d');if(!ctx)return;
     const bg=document.createElement('canvas');bg.width=WIDTH;bg.height=HEIGHT;
     const bgCtx=bg.getContext('2d');if(!bgCtx)return;stadium(bgCtx);
-    let raf=0,last=0,acc=0,lastUi=0,previousScore=match.current.score[0]+match.current.score[1];
-    const tone=()=>{
-      const a=audioRef.current;if(!sound||!a||a.state!=='running')return;
-      const oscillator=a.createOscillator(),gain=a.createGain();oscillator.type='triangle';oscillator.frequency.setValueAtTime(430,a.currentTime);oscillator.frequency.exponentialRampToValueAtTime(810,a.currentTime+.16);
-      gain.gain.setValueAtTime(.1,a.currentTime);gain.gain.exponentialRampToValueAtTime(.001,a.currentTime+.35);oscillator.connect(gain);gain.connect(a.destination);oscillator.start();oscillator.stop(a.currentTime+.36);
-    };
+    let raf=0,last=0,acc=0,lastUi=0;
     const frame=(now:number)=>{
       const g=match.current;
       const delta=Math.min(.12,(now-(last||now))/1000);last=now;
@@ -95,15 +146,18 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
         }) as [Input,Input];
         acc+=delta;
         while(acc>=1/120){step(g,input,1/120,solo,activeLevel);acc-=1/120;}
-        const total=g.score[0]+g.score[1];
-        if(total>previousScore)tone();previousScore=total;
+        const events = g.events.splice(0);
+        if(soundEnabled.current && audioRef.current?.state==='running') {
+          // Merge identical events in a frame to avoid overlapping identical notes.
+          for(const event of new Set(events)) playGameSound(audioRef.current,event);
+        }
         if(now-lastUi>80||g.done){setState(snapshot(g));lastUi=now;}
         if(g.done){phaseRef.current='finished';setPhase('finished');}
-      }else{acc=0;previousScore=g.score[0]+g.score[1];}
+      }else{acc=0;}
       renderMatch(ctx,g,bg);raf=requestAnimationFrame(frame);
     };
     raf=requestAnimationFrame(frame);return()=>cancelAnimationFrame(raf);
-  },[solo,activeLevel,sound]);
+  },[solo,activeLevel]);
   const tied=state.score[0]===state.score[1];
   const winner=tied?(first&&second?duel(first,second):null):state.score[0]>state.score[1]?1:2;
   const pick=(choice:Choice)=>{
@@ -117,13 +171,14 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
   </div>;
   return <section ref={section} className="game-wrap arcade-v2" aria-label="Head Soccer">
     <div className="game-heading"><div><p className="eyebrow">ROME&apos;S ARCADE · {mode==='tournament'?'CUP':solo?'SOLO':'LOCAL 1V1'}</p><h2>HEAD <em>SOCCER.</em></h2><p className="game-desc">Jump, slide, volley and unleash your power shot. Sixty seconds to win.</p></div><button className="exit-button" onClick={onExit}>← BACK TO HOME</button></div>
-    <div className="arcade-toolbar"><div>{mode==='tournament'?<span className="arcade-round">CUP ROUND {round+1} / 3 · {activeLevel.toUpperCase()}</span>:solo?<label>DIFFICULTY <select value={difficulty} disabled={phase!=='ready'} onChange={e=>setDifficulty(e.target.value as Difficulty)}><option value="rookie">Rookie</option><option value="pro">Pro</option><option value="elite">Elite</option></select></label>:<span>SHARED KEYBOARD MATCH</span>}</div><div className="arcade-actions"><button onClick={toggleSound}>{sound?'SOUND ON':'SOUND OFF'}</button>{(phase==='running'||phase==='paused')&&<button onClick={()=>{const running=phase==='running';keys.current=[emptyInput(),emptyInput()];touch.current=[emptyInput(),emptyInput()];changePhase(running?'paused':'running');if(!running)canvas.current?.focus({preventScroll:true});}}>{phase==='paused'?'RESUME':'PAUSE'}</button>}</div></div>
+    <div className="arcade-toolbar"><div>{mode==='tournament'?<span className="arcade-round">CUP ROUND {round+1} / 3 · {activeLevel.toUpperCase()}</span>:solo?<label>DIFFICULTY <select value={difficulty} onChange={e=>selectDifficulty(e.target.value as Difficulty)} aria-label="CPU difficulty"><option value="rookie">Rookie — relaxed</option><option value="pro">Pro — balanced</option><option value="elite">Elite — fast</option></select></label>:<span>SHARED KEYBOARD MATCH</span>}</div><div className="arcade-actions"><button type="button" aria-pressed={soundStatus==='on'} className={soundStatus==='on'?'sound-active':''} onClick={()=>void toggleSound()}>{soundStatus==='on'?'SOUND ON':soundStatus==='starting'?'ENABLING…':soundStatus==='blocked'?'RETRY SOUND':'SOUND OFF'}</button>{(phase==='running'||phase==='paused')&&<button onClick={()=>{const running=phase==='running';keys.current=[emptyInput(),emptyInput()];touch.current=[emptyInput(),emptyInput()];changePhase(running?'paused':'running');if(!running){resumeAudio();canvas.current?.focus({preventScroll:true});}}}>{phase==='paused'?'RESUME':'PAUSE'}</button>}</div></div>
+    {soundStatus==='blocked'&&<p className="arcade-audio-status" role="status">Sound could not start. Click Retry Sound and check your browser or device audio.</p>}
     <div className="game-panel">
       <div className="scorebar"><div className="score-team"><span className="team-dot lime"/>PLAYER 1</div><div className="score-numbers">{state.score[0]} <span>:</span> {state.score[1]}</div><div className="score-team right">{rightName}<span className="team-dot white"/></div></div>
       <div className="arcade-match-info"><div className="power-meter"><span>P1 POWER</span><div role="progressbar" aria-label="Player 1 power charge" aria-valuenow={Math.round(100*(1-state.power[0]/POWER_RECHARGE))}><i style={{width:100*(1-state.power[0]/POWER_RECHARGE)+'%'}}/></div><b>{state.power[0]>0?'CHARGING':'READY'}</b></div><div className="arcade-clock"><strong>{String(state.time).padStart(2,'0')}</strong><span>SEC</span></div><div className="power-meter opponent-meter"><span>{solo?'CPU':'P2'} POWER</span><div role="progressbar" aria-label="Opponent power charge" aria-valuenow={Math.round(100*(1-state.power[1]/POWER_RECHARGE))}><i style={{width:100*(1-state.power[1]/POWER_RECHARGE)+'%'}}/></div><b>{state.power[1]>0?'CHARGING':'READY'}</b></div></div>
       <div className="arena-frame"><canvas className="game-canvas" ref={canvas} width={WIDTH} height={HEIGHT} aria-label="Side-view soccer arena" tabIndex={0}/>
       {phase!=='running'&&<div className="game-overlay"><div className="overlay-card arcade-overlay-card">
-        {phase==='ready'?<><p className="eyebrow">{mode==='tournament'?'THREE MATCH CUP':solo?'QUICK MATCH':'LOCAL MATCH'}</p><h3>READY TO PLAY?</h3><p>Score the most goals in 60 seconds. A draw goes to rock, paper, scissors.</p><button className="button button-primary" onClick={start}>KICK OFF →</button></>:phase==='paused'?<><p className="eyebrow">MATCH PAUSED</p><h3>TAKE A BREATHER.</h3><button className="button button-primary" onClick={()=>{changePhase('running');canvas.current?.focus({preventScroll:true});}}>RESUME MATCH →</button><button className="arcade-text-button" onClick={start}>Restart match</button></>:<>
+        {phase==='ready'?<><p className="eyebrow">{mode==='tournament'?'THREE MATCH CUP':solo?'QUICK MATCH':'LOCAL MATCH'}</p><h3>READY TO PLAY?</h3><p>Score the most goals in 60 seconds. A draw goes to rock, paper, scissors.</p><button className="button button-primary" onClick={start}>KICK OFF →</button></>:phase==='paused'?<><p className="eyebrow">MATCH PAUSED</p><h3>TAKE A BREATHER.</h3><button className="button button-primary" onClick={()=>{changePhase('running');resumeAudio();canvas.current?.focus({preventScroll:true});}}>RESUME MATCH →</button><button className="arcade-text-button" onClick={start}>Restart match</button></>:<>
           <p className="eyebrow">{tied?'TIEBREAKER · ROCK PAPER SCISSORS':'FULL TIME'}</p><h3>{title}</h3>
           {tied&&winner===null?<>{handoff?<><p>Player 1 has locked in their pick. Pass the device to Player 2 without revealing it.</p><button className="button button-primary" onClick={()=>setHandoff(false)}>PLAYER 2 READY →</button></>:<><p>{solo?'Choose your move.':first?'Player 2: choose your move.':'Player 1: choose your move privately.'}</p><div className="rps-buttons">{choices.map(c=><button key={c} onClick={()=>pick(c)}>{labels[c]}</button>)}</div></>}</>:tied?<><p>Player 1: {labels[first!]} · {solo?'CPU':'Player 2'}: {labels[second!]}</p>{winner===0&&<button className="button button-primary" onClick={resetDuel}>DUEL AGAIN →</button>}</>:<p>Final score {state.score[0]} – {state.score[1]}</p>}
           {winner!==null&&winner!==0&&<>{mode==='tournament'&&winner===1&&round<2?<button className="button button-primary" onClick={()=>{setRound(round+1);start();}}>NEXT ROUND →</button>:<><p>{mode==='tournament'&&winner===1?'Cup champion!':mode==='tournament'?'Cup run ended. Try again.':''}</p><button className="button button-primary" onClick={()=>{setRound(0);start();}}>{mode==='tournament'?'NEW CUP':'PLAY AGAIN'} →</button></>}</>}
