@@ -48,3 +48,7 @@ CPU kickoffs randomly switch between four opening tactics, without the same styl
 
 ## Rome's soccer journey
 `app/soccer-journey.ts` lists Rome's teams. The first chapter links to the official Ballerz FC teams page (Spanish Fork Boys U9, District, Coach Jorge Chacon). Add new chapters as his soccer journey develops.
+
+## Soccer skills library
+
+Visit `/skills` for illustrated technique guides, animated practice drills, and curated YouTube tutorials. Add or edit skills in `app/skills/skills-data.ts`. Each entry uses a matching `public/skills/<id>.png` poster and `<id>.gif` animation. GIFs are original diagrams; regenerate them with `python scripts/generate-skill-gifs.py` (Python 3 and Pillow required only for generation, not for the Next.js site).
