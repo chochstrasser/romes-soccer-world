@@ -27,7 +27,8 @@ export function stadium(ctx: CanvasRenderingContext2D) {
     ctx.fillStyle=beam;ctx.fillRect(x-310,0,620,340);
     line(ctx,x,24,x,145,'#7e938f',5);
     ctx.fillStyle='#d4e7d8';ctx.fillRect(x-38,20,76,23);
-    for(let j=0;j<5;j++)ctx.fillStyle='#fcffe9',ctx.fillRect(x-34+j*15,24,11,15);
+    ctx.fillStyle='#fcffe9';
+    for(let j=0;j<5;j++)ctx.fillRect(x-34+j*15,24,11,15);
   }
   for(let row=0;row<7;row++){
     const y=128+row*31;
@@ -94,7 +95,7 @@ export function renderMatch(ctx: CanvasRenderingContext2D,g: Match,bg:HTMLCanvas
   for(let j=0;j<6;j++){
     ctx.save();ctx.rotate(j*TAU/5);const offset=j===5?0:12;
     ctx.fillStyle='#213b38';ctx.beginPath();
-    for(let i=0;i<5;i++){const a=-Math.PI/2+i*TAU/5,x=offset+Math.cos(a)*5,y=Math.sin(a)*5;i?ctx.lineTo(x,y):ctx.moveTo(x,y);}
+    for(let i=0;i<5;i++){const a=-Math.PI/2+i*TAU/5,x=offset+Math.cos(a)*5,y=Math.sin(a)*5;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);}
     ctx.closePath();ctx.fill();ctx.restore();
   }
   ctx.restore();
