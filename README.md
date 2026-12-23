@@ -57,3 +57,5 @@ Visit `/skills` for illustrated technique guides, animated practice drills, and 
 
 ## 3D motion
 The homepage ball uses a lightweight Canvas renderer with a real 32-panel spherical mesh; no 3D library or extra assets are required. Animation pauses offscreen, in background tabs, or with the motion control, and respects the browser's reduced-motion preference. Card transitions are disabled for reduced-motion users.
+
+The homepage also includes a GSAP ScrollTrigger match story. Scroll to scrub through the build-up, dribble, shot and goal; scrolling backwards rewinds the play. It falls back to a compact static illustration for reduced-motion preferences and short viewports. The playable Head Soccer game remains separate.
