@@ -5,6 +5,7 @@ import Link from 'next/link';
 import HeadSoccer, { type GameMode } from './head-soccer';
 import HeroBall from './hero-ball';
 import ScrollMatch from './scroll-match';
+import PitchFeatures from './pitch-features';
 import { teamHistory } from './soccer-journey';
 
 type Mode = GameMode | 'online';
@@ -36,7 +37,7 @@ export default function Home() {
         </article>)}
       </div>
     </section>
-    <section className="feature-section shell" id="soccer"><div className="section-heading"><div><p className="eyebrow">02 — THE BEAUTIFUL GAME</p><h2>All about <em>the pitch.</em></h2></div><p className="section-note">Practice. Play. Compete.<br/>Then do it all again.</p></div><div className="feature-grid"><article className="feature-card"><div className="card-top"><span>01</span><span>↗</span></div><div className="card-orbit"><span className="orbit-ball">✳</span></div><p className="eyebrow">THE GAME</p><h3>Play with heart.</h3><p>Every touch, every pass, every shot. The best part is getting out there and playing.</p></article><article className="feature-card"><div className="card-top"><span>02</span><span>↗</span></div><div className="card-orbit"><span className="orbit-ball">⚡</span></div><p className="eyebrow">THE CHALLENGE</p><h3>Always level up.</h3><p>Learn new moves, sharpen your skills, and never stop trying to get better.</p></article><article className="feature-card"><div className="card-top"><span>03</span><span>↗</span></div><div className="card-orbit"><span className="orbit-ball">★</span></div><p className="eyebrow">THE FUN</p><h3>Bring your friends.</h3><p>Good games are even better with friends. Friendly competition starts here.</p></article></div></section>
+    <PitchFeatures/>
     <section className="skills-teaser shell" aria-labelledby="skills-teaser-heading">
       <div><p className="eyebrow">THE TRAINING GROUND</p><h2 id="skills-teaser-heading">Learn a new <em>skill.</em></h2><p>Ball control, passing, powerful shots, curve shots, and more. Follow animated drills and video tutorials to get better on the pitch.</p></div>
       <Link className="button button-primary" href="/skills">EXPLORE SOCCER SKILLS <span>↗</span></Link>
