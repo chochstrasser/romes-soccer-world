@@ -54,3 +54,6 @@ CPU kickoffs randomly switch between four opening tactics, without the same styl
 ## Soccer skills library
 
 Visit `/skills` for illustrated technique guides, animated practice drills, and curated YouTube tutorials. Add or edit skills in `app/skills/skills-data.ts`. Each entry uses a matching `public/skills/<id>.png` poster and `<id>.gif` animation. GIFs are original diagrams; regenerate them with `python scripts/generate-skill-gifs.py` (Python 3 and Pillow required only for generation, not for the Next.js site).
+
+## 3D motion
+The homepage ball uses a lightweight Canvas renderer with a real 32-panel spherical mesh; no 3D library or extra assets are required. Animation pauses offscreen, in background tabs, or with the motion control, and respects the browser's reduced-motion preference. Card transitions are disabled for reduced-motion users.
