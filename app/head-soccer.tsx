@@ -9,6 +9,7 @@ export type GameMode = 'solo' | 'local' | 'tournament';
 type Phase = 'ready' | 'running' | 'paused' | 'finished';
 type Key = keyof Input;
 const choices: Choice[] = ['rock', 'paper', 'scissors'];
+const randomChoice = (): Choice => choices[Math.floor(Math.random()*choices.length)];
 const keyMap: Record<string, [number, Key]> = {
   arrowleft:[0,'left'], arrowright:[0,'right'], arrowup:[0,'jump'], arrowdown:[0,'slide'], a:[0,'kick'], s:[0,'power'],
   j:[1,'left'], l:[1,'right'], i:[1,'jump'], k:[1,'slide'], f:[1,'kick'], g:[1,'power'],
@@ -26,13 +27,14 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
   const [expanded,setExpanded] = useState(false);
   const expandedRef = useRef(false);
   const nativeFullscreen = useRef(false);
-  const match = useRef(newMatch());
+  // The ready screen uses a deterministic placeholder; start() creates a randomized match.
+  const match = useRef(newMatch(()=>0));
   const keys = useRef<[Input,Input]>([emptyInput(),emptyInput()]);
   const touch = useRef<[Input,Input]>([emptyInput(),emptyInput()]);
   const touchPulse = useRef<[Input,Input]>([emptyInput(),emptyInput()]);
   const phaseRef = useRef<Phase>('ready');
   const [phase,setPhase] = useState<Phase>('ready');
-  const [state,setState] = useState(()=>snapshot(match.current));
+  const [state,setState] = useState(()=>snapshot(newMatch(()=>0)));
   const [difficulty,setDifficulty] = useState<Difficulty>('pro');
   const [round,setRound] = useState(0);
   const [first,setFirst] = useState<Choice|null>(null);
@@ -225,7 +227,7 @@ export default function HeadSoccer({ mode, onExit }: {mode:GameMode;onExit:()=>v
   const tied=state.score[0]===state.score[1];
   const winner=tied?(first&&second?duel(first,second):null):state.score[0]>state.score[1]?1:2;
   const pick=(choice:Choice)=>{
-    if(!first){setFirst(choice);if(solo)setSecond(choices[Math.floor(Math.random()*3)]);else setHandoff(true);}
+    if(!first){setFirst(choice);if(solo)setSecond(randomChoice());else setHandoff(true);}
     else if(!second&&!handoff&&!solo)setSecond(choice);
   };
   const resetDuel=()=>{setFirst(null);setSecond(null);setHandoff(false);};

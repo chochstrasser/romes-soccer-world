@@ -26,12 +26,14 @@ Power shots recharge in four seconds. Escape pauses a running match.
 
 ## Run locally
 
+Use Node.js 22.6 or later (Next.js 16 requires Node.js 20.9+).
+
 ```bash
 yarn install
 yarn dev
 ```
 
-Open http://localhost:3000. Run `yarn build` to check a production build.
+Open http://localhost:3000. Run `yarn lint`, `yarn tsc --noEmit`, and `yarn build` to check code quality, types, and the production build. Next.js 16 uses Turbopack by default.
 
 Run the physics unit tests with Node.js 22.6 or later: 
 
